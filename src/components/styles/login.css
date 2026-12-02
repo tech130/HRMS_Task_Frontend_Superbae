@@ -56,11 +56,15 @@
 }
 
 .login-company-logo {
-  display: block;
-  width: 142px;
-  height: 46px;
-  object-fit: contain;
-  object-position: left center;
+  display: inline-block;
+  width: fit-content;
+  color: #171923;
+  font-family: "Trebuchet MS", Arial, sans-serif;
+  font-size: 34px;
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: -0.075em;
+  line-height: 1.15;
   margin: 0 0 22px;
 }
 
