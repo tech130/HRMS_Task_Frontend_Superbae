@@ -313,7 +313,7 @@ export default function WeeklyTaskAllocationChart({
                             <Button size="small" type={!isDailyView ? "primary" : "text"} onClick={() => setIsDailyView(false)} style={{ borderRadius: 8, fontWeight: 600, minWidth: 62 }}>Weekly</Button>
                         </div>
                         <Tag color="cyan" style={{ fontSize: 10.5, fontWeight: 600, borderRadius: 6, margin: 0 }}>
-                            {isDailyView ? "8h per employee" : "8h/day · Mon–Sat (Sunday holiday)"}
+                            {isDailyView ? "8h per employee" : "8h/day ? Mon?Sat (Sunday holiday)"}
                         </Tag>
                     </div>
                     <p style={{ fontSize: 11, color: "var(--text-muted, #64748b)", margin: "4px 0 0" }}>
