@@ -1,6 +1,6 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
-import { Table, Button, Input, Select, message, Popconfirm, Tag, Checkbox, Tooltip, Badge } from "antd";
-import { SearchOutlined, ReloadOutlined, StopOutlined, CheckCircleOutlined, CloseCircleOutlined } from "@ant-design/icons";
+import { useEffect, useState, useCallback } from "react";
+import { Table, Button, message, Popconfirm, Tag, Checkbox, Tooltip, Badge } from "antd";
+import { StopOutlined, CheckCircleOutlined, CloseCircleOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 
@@ -34,6 +34,8 @@ interface RecurringTaskDefinition {
     excluded_dates: string[];
     is_active: boolean;
     created_at: string;
+    created_by_name?: string;
+    can_manage: boolean;
 }
 
 const PRIORITY_COLOR: Record<string, { color: string; bg: string }> = {
@@ -55,22 +57,31 @@ function PriorityTag({ priority }: { priority: string | null }) {
     );
 }
 
-export default function Upcoming_Scheduled_Tasks_Admin() {
+export default function Upcoming_Scheduled_Tasks_Admin({
+    scope = "mine",
+    department = "",
+    projectName = "",
+}: {
+    scope?: string;
+    department?: string;
+    projectName?: string;
+}) {
     const [definitions, setDefinitions] = useState<RecurringTaskDefinition[]>([]);
     const [loading, setLoading] = useState(true);
-    const [search, setSearch] = useState("");
-    const [priorityFilter, setPriorityFilter] = useState<string | undefined>(undefined);
     const [togglingDateKey, setTogglingDateKey] = useState<string | null>(null);
     const [busyStopId, setBusyStopId] = useState<number | null>(null);
 
     const fetchDefinitions = useCallback(() => {
         setLoading(true);
-        fetch(`${BASE_URL}/api/tasks/recurring/`, { headers: { ...authHeaders() } })
+        const params = new URLSearchParams({ scope });
+        if (department) params.set("department", department);
+        if (projectName && projectName !== "general") params.set("project_name", projectName);
+        fetch(`${BASE_URL}/api/tasks/recurring/?${params.toString()}`, { headers: { ...authHeaders() } })
             .then((r) => r.json())
             .then((d) => setDefinitions(Array.isArray(d) ? d : d.results || []))
             .catch(() => message.error("Failed to load scheduled tasks"))
             .finally(() => setLoading(false));
-    }, []);
+    }, [scope, department, projectName]);
 
     useEffect(() => {
         fetchDefinitions();
@@ -130,17 +141,6 @@ export default function Upcoming_Scheduled_Tasks_Admin() {
             setBusyStopId(null);
         }
     };
-
-    const filtered = useMemo(() => {
-        return definitions.filter((d) => {
-            if (priorityFilter && d.priority !== priorityFilter) return false;
-            if (search.trim()) {
-                const q = search.toLowerCase();
-                if (![d.task_name, d.task_details, d.assigned_to_name, d.project_name].some((f) => f?.toLowerCase().includes(q))) return false;
-            }
-            return true;
-        });
-    }, [definitions, search, priorityFilter]);
 
     // Generates list of upcoming days (starting from TODAY onwards)
     function getScheduleDays(record: RecurringTaskDefinition) {
@@ -304,19 +304,19 @@ export default function Upcoming_Scheduled_Tasks_Admin() {
                                             borderRadius: 8,
                                             border: `1px solid ${isChecked ? "var(--green)" : "var(--border)"}`,
                                             background: isChecked ? "var(--green-bg)" : "var(--bg-input)",
-                                            cursor: record.is_active ? "pointer" : "not-allowed",
+                                            cursor: record.is_active && record.can_manage ? "pointer" : "not-allowed",
                                             opacity: isChecked ? 1 : 0.65,
                                             transition: "all 0.2s ease",
                                         }}
                                         onClick={() => {
-                                            if (record.is_active && !isBusy) {
+                                            if (record.is_active && record.can_manage && !isBusy) {
                                                 handleToggleDate(record.id, d.dateStr);
                                             }
                                         }}
                                     >
                                         <Checkbox
                                             checked={isChecked}
-                                            disabled={!record.is_active || isBusy}
+                                            disabled={!record.is_active || !record.can_manage || isBusy}
                                             style={{ pointerEvents: "none" }}
                                         />
                                         <span
@@ -343,6 +343,13 @@ export default function Upcoming_Scheduled_Tasks_Admin() {
             },
         },
         {
+            title: "Created By",
+            dataIndex: "created_by_name",
+            key: "created_by_name",
+            width: 130,
+            render: (v?: string) => <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>{v || "—"}</span>,
+        },
+        {
             title: "Created",
             dataIndex: "created_at",
             key: "created_at",
@@ -361,6 +368,9 @@ export default function Upcoming_Scheduled_Tasks_Admin() {
             render: (_: any, record: RecurringTaskDefinition) => {
                 if (!record.is_active) {
                     return <Badge status="default" text="Stopped" style={{ fontSize: 11 }} />;
+                }
+                if (!record.can_manage) {
+                    return <Tag color="blue" style={{ fontSize: 11 }}>View only</Tag>;
                 }
                 return (
                     <Popconfirm
@@ -387,44 +397,6 @@ export default function Upcoming_Scheduled_Tasks_Admin() {
 
     return (
         <div>
-            {/* Filter bar */}
-            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20, flexWrap: "wrap" }}>
-                <Input
-                    placeholder="Search by task, project, or employee…"
-                    prefix={<SearchOutlined style={{ color: "var(--text-muted)" }} />}
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    allowClear
-                    style={{
-                        flex: 1, minWidth: 220, maxWidth: 450, height: 35, padding: "0 14px",
-                        background: "var(--bg-input)", border: "1px solid var(--accent-light)",
-                        borderRadius: 9, color: "var(--text-primary)", fontSize: 13,
-                    }}
-                />
-                <Select
-                    placeholder="Priority"
-                    allowClear
-                    value={priorityFilter}
-                    onChange={setPriorityFilter}
-                    style={{ width: 140 }}
-                    options={[
-                        { value: "low", label: "Low" },
-                        { value: "medium", label: "Medium" },
-                        { value: "high", label: "High" },
-                    ]}
-                />
-                <Button
-                    onClick={fetchDefinitions}
-                    icon={<ReloadOutlined />}
-                    style={{ height: 35, fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}
-                >
-                    Refresh
-                </Button>
-                <span style={{ fontSize: 12, color: "var(--text-muted)", marginLeft: "auto" }}>
-                    {filtered.length} scheduled rules
-                </span>
-            </div>
-
             {/* Table */}
             <div style={{
                 background: "var(--bg-card)", borderRadius: 14, border: "1px solid var(--border)",
@@ -432,7 +404,7 @@ export default function Upcoming_Scheduled_Tasks_Admin() {
             }}>
                 <Table
                     columns={columns}
-                    dataSource={filtered}
+                    dataSource={definitions}
                     rowKey="id"
                     scroll={{ x: 1300 }}
                     loading={loading}

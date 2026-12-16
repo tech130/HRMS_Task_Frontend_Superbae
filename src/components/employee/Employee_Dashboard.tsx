@@ -43,8 +43,18 @@ function StatCard({ label, value, changeLabel, changeType }: {
 
 interface Summary {
     total_tasks: number;
+    normal_tasks?: number;
+    recurring_tasks?: number;
+    interteam_tasks?: number;
+    in_progress?: number;
+    overdue?: number;
     completed: number;
     completion_rate: number;
+    review_pending?: number;
+    awaiting_department_approval?: number;
+    awaiting_requirement_requests?: number;
+    awaiting_internal_requests?: number;
+    awaiting_external_requests?: number;
     total_hours: number;
     avg_rating: number | null;
     monthly_assigned_hours?: number;
@@ -374,27 +384,50 @@ export default function Employee_Dashboard() {
 
                 {/* ── Overview ── */}
                 <div className="db-stat-grid" style={{ minHeight: loading && !data ? 120 : undefined }}>
-                    <StatCard label="My Total Tasks" value={data?.summary.total_tasks ?? 0} changeLabel="All time" changeType="neutral" />
-                    <StatCard label="Completed" value={data?.summary.completed ?? 0} changeLabel="Approved by admin" changeType="up" />
-                    <StatCard label="Completion Rate" value={`${data?.summary.completion_rate ?? 0}%`} changeLabel="Of your assigned tasks" changeType="up" />
-                    <StatCard label="Total Hours Logged" value={data?.summary.total_hours ?? 0} changeLabel="All time" changeType="neutral" />
+                    <StatCard label="Normal Tasks" value={data?.summary.normal_tasks ?? 0} changeLabel="Your standard tasks" changeType="neutral" />
+                    <StatCard label="Recurring Tasks" value={data?.summary.recurring_tasks ?? 0} changeLabel="Your recurring tasks" changeType="neutral" />
+                    <StatCard label="Inter-Team Tasks" value={data?.summary.interteam_tasks ?? 0} changeLabel="Your workflow tasks" changeType="neutral" />
+                    <StatCard label="All Tasks" value={data?.summary.total_tasks ?? 0} changeLabel="All your assigned tasks" changeType="neutral" />
+                    <StatCard label="In Progress" value={data?.summary.in_progress ?? 0} changeLabel="Currently active" changeType="up" />
+                    <StatCard
+                        label="Overdue Tasks"
+                        value={data?.summary.overdue ?? 0}
+                        changeLabel="Past due date"
+                        changeType={(data?.summary.overdue ?? 0) > 0 ? "down" : "neutral"}
+                    />
+                    <StatCard
+                        label="Completed Tasks"
+                        value={data?.summary.completed ?? 0}
+                        changeLabel={`${data?.summary.completion_rate ?? 0}% of your assigned tasks`}
+                        changeType="up"
+                    />
+                    {user?.is_tl && (
+                        <StatCard
+                            label="Review Pending"
+                            value={data?.summary.review_pending ?? 0}
+                            changeLabel="Team submissions awaiting review"
+                            changeType={(data?.summary.review_pending ?? 0) > 0 ? "down" : "neutral"}
+                        />
+                    )}
                     <StatCard
                         label="Monthly Task Assigned"
                         value={`${data?.summary.monthly_assigned_hours ?? 0} / ${data?.summary.monthly_working_hours ?? 216} hrs`}
                         changeLabel={`Out of ${data?.summary.monthly_working_hours ?? 216} hrs (${data?.summary.monthly_working_days ?? 27} workdays @ 8h)`}
                         changeType="neutral"
                     />
+                    {user?.is_tl && (
+                        <StatCard
+                            label="Awaiting Department Approval"
+                            value={data?.summary.awaiting_department_approval ?? 0}
+                            changeLabel="Pending department requests"
+                            changeType={(data?.summary.awaiting_department_approval ?? 0) > 0 ? "down" : "neutral"}
+                        />
+                    )}
                     <StatCard
-                        label="Monthly Capacity"
-                        value={`${data?.summary.monthly_working_hours ?? 216} hrs`}
-                        changeLabel="6 days working (Mon–Sat, Sun off)"
-                        changeType="neutral"
-                    />
-                    <StatCard
-                        label="Capacity Allocated"
-                        value={`${data?.summary.monthly_capacity_percentage ?? 0}%`}
-                        changeLabel="Of your monthly 8h/day capacity"
-                        changeType={(data?.summary.monthly_capacity_percentage ?? 0) > 100 ? "down" : "up"}
+                        label="Awaiting Requirement Requests"
+                        value={data?.summary.awaiting_requirement_requests ?? 0}
+                        changeLabel={`${data?.summary.awaiting_internal_requests ?? 0} internal · ${data?.summary.awaiting_external_requests ?? 0} external`}
+                        changeType={(data?.summary.awaiting_requirement_requests ?? 0) > 0 ? "down" : "neutral"}
                     />
                 </div>
 

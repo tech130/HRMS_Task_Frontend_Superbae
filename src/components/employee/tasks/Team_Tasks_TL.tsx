@@ -5,7 +5,7 @@ import JiraProjectView from "../../admin/JiraProjectView";
 import { useAuth } from "../../AuthContext";
 
 const BASE_URL = import.meta.env.VITE_BASE_URL;
-const TASK_TABS = ["trello", "list", "external", "submitted", "review", "completed", "board", "summary", "calendar", "backlog"] as const;
+const TASK_TABS = ["trello", "list", "external", "submitted", "review", "completed", "schedule", "board", "summary", "calendar", "backlog"] as const;
 type TaskTab = typeof TASK_TABS[number];
 
 export default function Team_Tasks_TL() {
@@ -13,7 +13,8 @@ export default function Team_Tasks_TL() {
     const [searchParams] = useSearchParams();
     const [departmentName, setDepartmentName] = useState("");
     const [loading, setLoading] = useState(true);
-    const mode = searchParams.get("mode") === "recurring" ? "recurring" : "normal";
+    const requestedMode = searchParams.get("mode");
+    const mode = requestedMode === "recurring" ? "recurring" : requestedMode === "interteam" ? "interteam" : "normal";
     const requestedTab = searchParams.get("tab");
     const requestedTaskId = Number(searchParams.get("task"));
     const initialTaskId = Number.isInteger(requestedTaskId) && requestedTaskId > 0 ? requestedTaskId : null;
@@ -59,12 +60,13 @@ export default function Team_Tasks_TL() {
             project={{ project_name: "", department: departmentName }}
             department={{ name: departmentName }}
             mode={mode}
+            interTeamView={mode === "interteam"}
             userRole="employee"
             taskScope="team"
             initialTab={initialTab}
             resetTabOnMount
             initialTaskId={initialTaskId}
-            customTitle={mode === "recurring" ? "Recurring Tasks" : "Normal Tasks"}
+            customTitle={mode === "recurring" ? "Recurring Tasks" : mode === "interteam" ? "Inter-Team Tasks" : "Normal Tasks"}
         />
     );
 }

@@ -5,12 +5,12 @@ import { useAuth } from "../../AuthContext";
 import { Spin } from "antd";
 
 interface EmployeeJiraTasksProps {
-    mode: "normal" | "recurring";
+    mode: "normal" | "recurring" | "interteam";
     pageTitle?: string;
 }
 
 const BASE_URL = import.meta.env.VITE_BASE_URL;
-const TASK_TABS = ["trello", "list", "external", "submitted", "review", "completed", "board", "summary", "calendar", "backlog"] as const;
+const TASK_TABS = ["trello", "list", "external", "submitted", "review", "completed", "schedule", "board", "summary", "calendar", "backlog"] as const;
 type TaskTab = typeof TASK_TABS[number];
 
 export default function EmployeeJiraTasks({ mode, pageTitle }: EmployeeJiraTasksProps) {
@@ -74,6 +74,7 @@ export default function EmployeeJiraTasks({ mode, pageTitle }: EmployeeJiraTasks
             project={{ project_name: "", department: departmentName }}
             department={{ name: departmentName }}
             mode={mode}
+            interTeamView={mode === "interteam"}
             userRole="employee"
             initialTab={initialTab}
             resetTabOnMount

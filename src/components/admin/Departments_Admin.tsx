@@ -153,7 +153,7 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
     const routeParams = new URLSearchParams(location.search);
     const routeTaskId = Number(routeParams.get("task"));
     const initialRouteTaskId = Number.isInteger(routeTaskId) && routeTaskId > 0 ? routeTaskId : null;
-    const routeMode = routeParams.get("mode") === "recurring" ? "recurring" : "normal";
+    const routeMode = routeParams.get("mode") === "interteam" ? "interteam" : routeParams.get("mode") === "recurring" ? "recurring" : "normal";
     const [departments, setDepartments] = useState<DepartmentData[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
@@ -161,10 +161,10 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
     const [requestBadgeCount, setRequestBadgeCount] = useState(0);
     const [teamLeadDepartment, setTeamLeadDepartment] = useState("");
     const [selectedTLDepartment, setSelectedTLDepartment] = useState(() => routeParams.get("department_name") || "");
-    const [allDepartmentTaskMode, setAllDepartmentTaskMode] = useState<"normal" | "recurring">(routeMode);
-    const [requestTaskMode, setRequestTaskMode] = useState<"normal" | "recurring">(routeMode);
+    const [allDepartmentTaskMode, setAllDepartmentTaskMode] = useState<"normal" | "recurring" | "interteam">(routeMode);
+    const [requestTaskMode, setRequestTaskMode] = useState<"normal" | "recurring" | "interteam">(routeMode);
     const boardViewStorageKey = teamLeadView ? "tl-departments-board-view-v1" : "admin-departments-board-view-v2";
-    const departmentTabs = teamLeadView ? (
+    const departmentTabs = (
         <div role="tablist" aria-label="Department views" style={{ display: "inline-flex", alignItems: "center", gap: 3, padding: 5, borderRadius: 11, background: "#f1f2f4", flexShrink: 0 }}>
             {([
                 { key: "all", label: "All Departments" },
@@ -186,10 +186,12 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
                             setSelectedMode(null);
                             setSelectedProject(null);
                             params.delete("department_request_status");
-                            params.set("department_name", selectedTLDepartment || teamLeadDepartment);
+                            if (teamLeadView) params.set("department_name", selectedTLDepartment || teamLeadDepartment);
+                            else params.delete("department_name");
                         } else {
                             setRequestTaskMode("normal");
-                            params.set("department_name", teamLeadDepartment);
+                            if (teamLeadView) params.set("department_name", teamLeadDepartment);
+                            else params.delete("department_name");
                             params.set("department_request_status", "pending");
                             params.set("mode", "normal");
                         }
@@ -214,7 +216,7 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
                 </button>;
             })}
         </div>
-    ) : null;
+    );
 
     // Selected department view for drill-down into its projects
     const [savedBoardView] = useState(() => {
@@ -223,7 +225,7 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
         catch { return {}; }
     });
     const [selectedDept, setSelectedDept] = useState<DepartmentData | null>(savedBoardView.department || null);
-    const [selectedMode, setSelectedMode] = useState<"normal" | "recurring" | null>(savedBoardView.mode || null);
+    const [selectedMode, setSelectedMode] = useState<"normal" | "recurring" | "interteam" | null>(savedBoardView.mode || (savedBoardView.department ? "normal" : null));
     const [selectedProject, setSelectedProject] = useState<ProjectData | null>(savedBoardView.project || null);
     const [projects, setProjects] = useState<ProjectData[]>([]);
     const [projectsLoading, setProjectsLoading] = useState(false);
@@ -280,15 +282,15 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
         if (!teamLeadView) return;
         const params = new URLSearchParams(location.search);
         const requestedDepartment = params.get("department_name");
+        const requestedMode = params.get("mode") === "interteam" ? "interteam" : params.get("mode") === "recurring" ? "recurring" : "normal";
         if (params.get("department_view") === "requests") {
             setDepartmentTab("requests");
-            setRequestTaskMode(params.get("mode") === "recurring" ? "recurring" : "normal");
+            setRequestTaskMode(requestedMode);
         } else if (params.get("department_view") === "all") {
             setDepartmentTab("all");
+            setAllDepartmentTaskMode(requestedMode);
         }
         if (requestedDepartment) setSelectedTLDepartment(requestedDepartment);
-        if (params.get("mode") === "recurring") setAllDepartmentTaskMode("recurring");
-        else if (params.get("mode") === "normal") setAllDepartmentTaskMode("normal");
     }, [location.search, teamLeadView]);
 
     useEffect(() => {
@@ -391,7 +393,7 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
     }, []);
 
     useEffect(() => {
-        if (!selectedDept || !selectedMode || selectedProject) return;
+        if (!selectedDept || !selectedMode || selectedMode === "interteam" || selectedProject) return;
         let cancelled = false;
         const refreshProjects = async () => {
             if (document.visibilityState !== "visible") return;
@@ -417,16 +419,21 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
     // When a department is selected, open the Mode Selection (Two Separate Boxes)
     const handleSelectDepartment = (dept: DepartmentData) => {
         setSelectedDept(dept);
-        setSelectedMode(null);
+        setSelectedMode("normal");
         setSelectedProject(null);
         setSearchQuery("");
     };
 
     // When Normal or Recurring Tasks box is clicked, load the belonging projects
-    const handleSelectMode = async (mode: "normal" | "recurring") => {
+    const handleSelectMode = async (mode: "normal" | "recurring" | "interteam") => {
         if (!selectedDept) return;
         setSelectedMode(mode);
         setSelectedProject(null);
+        if (mode === "interteam") {
+            setProjects([]);
+            setProjectsLoading(false);
+            return;
+        }
         setProjectsLoading(true);
         try {
             const res = await fetch(
@@ -471,8 +478,8 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
     const totalMembersCount = departments.reduce((acc, d) => acc + (d.members_count || 0), 0);
     const totalTasksCount = departments.reduce((acc, d) => acc + (d.total_tasks || 0), 0);
 
-    const taskTabs = ["trello", "list", "approved_requests", "rejected_requests", "submitted", "review", "completed", "board", "summary", "calendar", "backlog"] as const;
-    const defaultTaskTab = "summary" as const;
+    const taskTabs = ["trello", "list", "approved_requests", "rejected_requests", "submitted", "review", "completed", "schedule", "board", "summary", "calendar", "backlog"] as const;
+    const defaultTaskTab = "list" as const;
     const tabContext = JSON.stringify(["mine", selectedMode || "all", selectedDept?.name || "", selectedProject?.project_name || "general"]);
     const requestedTab = new URLSearchParams(location.search).get("tab");
     const requestedTabContext = new URLSearchParams(location.search).get("tab_context");
@@ -494,6 +501,37 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
         ? requestedTab as typeof taskTabs[number]
         : defaultTaskTab;
 
+    if (!teamLeadView && departmentTab === "requests") {
+        return (
+            <div style={{ width: "100%", margin: "-12px 0 0" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+                    {departmentTabs}
+                </div>
+                <JiraProjectView
+                    key={`admin-department-requests-${requestTaskMode}`}
+                    project={{ project_name: "", department: "" }}
+                    department={{ name: "" }}
+                    mode={requestTaskMode}
+                    interTeamView={requestTaskMode === "interteam"}
+                    userRole="admin"
+                    taskScope="department_requests"
+                    initialTab="list"
+                    resetTabOnMount
+                    initialTaskId={initialRouteTaskId}
+                    customTitle="Requests From Other Department"
+                    onTaskModeChange={(nextMode) => {
+                        setRequestTaskMode(nextMode);
+                        const params = new URLSearchParams(location.search);
+                        params.set("department_view", "requests");
+                        params.set("mode", nextMode);
+                        params.delete("department_name");
+                        navigate(`${location.pathname}?${params.toString()}`, { replace: true });
+                    }}
+                />
+            </div>
+        );
+    }
+
     if (teamLeadView && departmentTab === "requests") {
         return (
             <div style={{ width: "100%", margin: "-12px 0 0" }}>
@@ -506,13 +544,20 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
                         project={{ project_name: "", department: teamLeadDepartment }}
                         department={{ name: teamLeadDepartment }}
                         mode={requestTaskMode}
+                        interTeamView={requestTaskMode === "interteam"}
                         userRole="employee"
                         taskScope="department_requests"
                         initialTab="list"
                         resetTabOnMount
                         initialTaskId={initialRouteTaskId}
                         customTitle="Pending Requests From Other Department"
-                        onTaskModeChange={setRequestTaskMode}
+                        onTaskModeChange={(nextMode) => {
+                            setRequestTaskMode(nextMode);
+                            const params = new URLSearchParams(location.search);
+                            params.set("department_view", "requests");
+                            params.set("mode", nextMode);
+                            navigate(`${location.pathname}?${params.toString()}`, { replace: true });
+                        }}
                     />
                 ) : (
                     <div style={{ display: "grid", placeItems: "center", minHeight: 240 }}>
@@ -554,13 +599,21 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
                         project={{ project_name: "", department: selectedTLDepartment }}
                         department={{ name: selectedTLDepartment }}
                         mode={allDepartmentTaskMode}
+                        interTeamView={allDepartmentTaskMode === "interteam"}
                         userRole="employee"
                         taskScope={allDepartmentScope}
-                        customTitle={allDepartmentTaskMode === "normal" ? "Normal Tasks" : "Recurring Tasks"}
+                        customTitle={allDepartmentTaskMode === "interteam" ? "Inter-Team Tasks" : allDepartmentTaskMode === "normal" ? "Normal Tasks" : "Recurring Tasks"}
                         initialTab={initialAllDepartmentTaskTab}
                         resetTabOnMount
                         initialTaskId={initialRouteTaskId}
-                        onTaskModeChange={setAllDepartmentTaskMode}
+                        onTaskModeChange={(nextMode) => {
+                            setAllDepartmentTaskMode(nextMode);
+                            const params = new URLSearchParams(location.search);
+                            params.set("department_view", "all");
+                            params.set("department_name", selectedTLDepartment);
+                            params.set("mode", nextMode);
+                            navigate(`${location.pathname}?${params.toString()}`, { replace: true });
+                        }}
                     />
                 ) : (
                     <div style={{ display: "grid", placeItems: "center", minHeight: 240 }}>
@@ -579,11 +632,19 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
                 project={selectedProject || { project_name: "", department: selectedDept.name }}
                 department={selectedDept}
                 mode={selectedMode}
+                interTeamView={selectedMode === "interteam"}
+                customTitle={selectedMode === "interteam" ? "Inter-Team Tasks" : undefined}
+                showTaskModeSwitcher
                 taskScope={teamLeadView ? "department" : undefined}
                 initialTab={initialTaskTab}
                 resetTabOnMount
                 onBack={() => {
+                    setSelectedDept(null);
                     setSelectedMode(null);
+                    setSelectedProject(null);
+                }}
+                onTaskModeChange={(nextMode) => {
+                    setSelectedMode(nextMode);
                     setSelectedProject(null);
                 }}
             />
@@ -688,7 +749,7 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
                         <h1 style={{ fontSize: 15, fontWeight: 700, margin: 0, color: "var(--text-primary, #0f172a)" }}>
                             {selectedDept
                                 ? selectedMode
-                                    ? `${selectedDept.name} - ${selectedMode === "normal" ? "Normal Projects" : "Recurring Projects"}`
+                                    ? `${selectedDept.name} - ${selectedMode === "normal" ? "Normal Projects" : selectedMode === "recurring" ? "Recurring Projects" : "Inter-Team Tasks"}`
                                     : `${selectedDept.name} Department`
                                 : "Departments"}
                         </h1>
@@ -704,8 +765,8 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
                         >
                             {selectedDept
                                 ? selectedMode
-                                    ? `${filteredProjects.length} Projects`
-                                    : "2 Modes"
+                                    ? selectedMode === "interteam" ? "Sequential workflow" : `${filteredProjects.length} Projects`
+                                    : "3 Modes"
                                 : `${totalDepartmentsCount} Boards`}
                         </span>
                     </div>
@@ -820,7 +881,7 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
             ) : selectedDept && !selectedMode ? (
                 /* ── STEP 1 DRILL-DOWN: TWO SEPARATE BOXES (Normal vs Recurring) ── */
                 <div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 370px))", gap: 18, maxWidth: 800 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 370px))", gap: 18, maxWidth: 1160 }}>
                         {/* Box 1: Normal Tasks & Projects (Compact) */}
                         <div
                             className="dept-card"
@@ -989,6 +1050,45 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
                                     <span style={{ color: "#059669", fontWeight: 700, fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>
                                         Enter Recurring Projects <RightOutlined style={{ fontSize: 10 }} />
                                     </span>
+                                </div>
+                            </div>
+                        </div>
+                        <div
+                            className="dept-card"
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => handleSelectMode("interteam")}
+                            onKeyDown={(event) => {
+                                if (event.key === "Enter" || event.key === " ") {
+                                    event.preventDefault();
+                                    handleSelectMode("interteam");
+                                }
+                            }}
+                            style={{ cursor: "pointer", border: "1px solid #c7d2fe", borderRadius: 12 }}
+                        >
+                            <div style={{ background: "linear-gradient(135deg, #6366f1 0%, #7c73e6 60%, #a78bfa 100%)", padding: "14px 18px", color: "#fff" }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                                    <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", background: "rgba(255,255,255,0.2)", padding: "2px 8px", borderRadius: 10 }}>SEQUENTIAL HANDOFF</span>
+                                    <span style={{ fontSize: 11.5, background: "rgba(255,255,255,0.16)", padding: "2px 8px", borderRadius: 10, fontWeight: 600 }}>Setup next</span>
+                                </div>
+                                <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0, color: "#fff", display: "flex", alignItems: "center", gap: 8 }}>
+                                    <span style={{ fontSize: 18 }}>🔀</span> Inter-Team Tasks
+                                </h2>
+                            </div>
+                            <div style={{ padding: "14px 18px", flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
+                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 12 }}>
+                                    <div style={{ background: "#f8fafc", padding: "8px 12px", borderRadius: 8, border: "1px solid #e2e8f0" }}>
+                                        <div style={{ fontSize: 11, color: "#64748b", fontWeight: 600 }}>Task Flow</div>
+                                        <div style={{ fontSize: 15, fontWeight: 700, color: "#6366f1", marginTop: 2 }}>Step by step</div>
+                                    </div>
+                                    <div style={{ background: "#f8fafc", padding: "8px 12px", borderRadius: 8, border: "1px solid #e2e8f0" }}>
+                                        <div style={{ fontSize: 11, color: "#64748b", fontWeight: 600 }}>Next Assignee</div>
+                                        <div style={{ fontSize: 15, fontWeight: 700, color: "#6366f1", marginTop: 2 }}>After completion</div>
+                                    </div>
+                                </div>
+                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: 10, borderTop: "1px solid #f1f5f9" }}>
+                                    <span style={{ fontSize: 12, color: "#64748b", fontWeight: 500 }}>One team member at a time</span>
+                                    <span style={{ color: "#6366f1", fontWeight: 700, fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}>Workflow setup next <RightOutlined style={{ fontSize: 10 }} /></span>
                                 </div>
                             </div>
                         </div>

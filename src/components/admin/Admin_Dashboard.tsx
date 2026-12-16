@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+﻿import { useEffect, useState, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Spin, Button, message } from "antd";
 import { PlayCircleOutlined, PauseCircleOutlined, CoffeeOutlined } from "@ant-design/icons";
@@ -42,9 +42,14 @@ function StatCard({ label, value, changeLabel, changeType }: {
 
 interface Summary {
     total_tasks: number;
+    normal_tasks?: number;
+    recurring_tasks?: number;
+    interteam_tasks?: number;
+    in_progress?: number;
     completed: number;
     completion_rate: number;
     overdue: number;
+    awaiting_department_approval?: number;
     total_hours: number;
     avg_rating: number | null;
     monthly_assigned_hours?: number;
@@ -223,16 +228,14 @@ export default function Admin_Dashboard() {
 
     const totalTasks = data?.summary?.total_tasks ?? 0;
     const overdueCount = data?.summary?.overdue ?? 0;
-    const openTasksCount = data?.by_status?.find?.((s) => s.task_status === "not_started")?.count ?? 0;
     const inProgressCount = data?.by_status?.find?.((s) => s.task_status === "in_progress")?.count ?? 0;
-    const overduePercentage = totalTasks > 0 ? Math.round((overdueCount / totalTasks) * 100) : 0;
     const completedPercentage = data?.summary?.completion_rate ?? 0;
 
     return (
         <div>
-            {/* ── Overview ── */}
+            {/* â”€â”€ Overview â”€â”€ */}
             <Spin spinning={loading} tip="Loading dashboard...">
-                {/* ── Currently working on / Paused ── */}
+                {/* â”€â”€ Currently working on / Paused â”€â”€ */}
                 {activeSession ? (
                     <div className="db-chart-card" style={{
                         marginBottom: 18, display: "flex", alignItems: "center", justifyContent: "space-between",
@@ -275,7 +278,7 @@ export default function Admin_Dashboard() {
                                         : "Currently paused"}
                                 </div>
                                 <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text-primary)" }}>
-                                    {activePause.task_name} <span style={{ fontSize: 12, fontWeight: 500, color: "#8c8c8c" }}>— {activePause.reason}</span>
+                                    {activePause.task_name} <span style={{ fontSize: 12, fontWeight: 500, color: "#8c8c8c" }}>â€” {activePause.reason}</span>
                                 </div>
                             </div>
                         </div>
@@ -301,10 +304,13 @@ export default function Admin_Dashboard() {
                 ) : null}
 
                 <div className="db-stat-grid" style={{ minHeight: loading && !data ? 160 : undefined }}>
+                    <StatCard label="Normal Tasks" value={data?.summary?.normal_tasks ?? 0} changeLabel="Standard tasks tracked" changeType="neutral" />
+                    <StatCard label="Recurring Tasks" value={data?.summary?.recurring_tasks ?? 0} changeLabel="Scheduled recurring tasks" changeType="neutral" />
+                    <StatCard label="Inter-Team Tasks" value={data?.summary?.interteam_tasks ?? 0} changeLabel="Sequential workflow tasks" changeType="neutral" />
                     <StatCard label="All Tasks" value={totalTasks} changeLabel="Total tasks tracked" changeType="neutral" />
-                    <StatCard label="Open Tasks" value={openTasksCount} changeLabel="Not yet started" changeType="neutral" />
-                    <StatCard label="In Progress" value={inProgressCount} changeLabel="Currently active" changeType="up" />
+                    <StatCard label="In Progress" value={data?.summary?.in_progress ?? inProgressCount} changeLabel="Currently active" changeType="up" />
                     <StatCard label="Overdue Tasks" value={overdueCount} changeLabel="Past due date" changeType={overdueCount > 0 ? "down" : "neutral"} />
+                    <StatCard label="Completed Tasks" value={data?.summary?.completed ?? 0} changeLabel={`${completedPercentage}% of all tracked tasks`} changeType="up" />
                     <StatCard label="Review Pending" value={pendingReviewCount} changeLabel="Awaiting your decision" changeType={pendingReviewCount > 0 ? "down" : "neutral"} />
                     <StatCard
                         label="Monthly Task Assigned"
@@ -313,21 +319,19 @@ export default function Admin_Dashboard() {
                         changeType="neutral"
                     />
                     <StatCard
-                        label="Monthly Capacity"
-                        value={`${data?.summary?.monthly_working_hours ?? 216} hrs`}
-                        changeLabel="6 days working (Mon–Sat, Sun off)"
-                        changeType="neutral"
+                        label="Awaiting Department Approval"
+                        value={data?.summary?.awaiting_department_approval ?? 0}
+                        changeLabel="Pending department requests"
+                        changeType={(data?.summary?.awaiting_department_approval ?? 0) > 0 ? "down" : "neutral"}
                     />
-                    <StatCard label="Overdue %" value={`${overduePercentage}%`} changeLabel="Of all tracked tasks" changeType={overduePercentage > 0 ? "down" : "neutral"} />
-                    <StatCard label="Completed %" value={`${completedPercentage}%`} changeLabel="Of all tracked tasks" changeType="up" />
                 </div>
 
-                {/* ── Weekly Task Allocation Chart (Assigned Hours vs 8h Daily Capacity) ── */}
+                {/* â”€â”€ Weekly Task Allocation Chart (Assigned Hours vs 8h Daily Capacity) â”€â”€ */}
                 <div style={{ marginTop: 22 }}>
                     <WeeklyTaskAllocationChart role="admin" />
                 </div>
 
-                {/* ── Daily Work & Break Timeline Chart ── */}
+                {/* â”€â”€ Daily Work & Break Timeline Chart â”€â”€ */}
                 <div style={{ marginTop: 22 }}>
                     <WorkTimelineChart role="admin" />
                 </div>

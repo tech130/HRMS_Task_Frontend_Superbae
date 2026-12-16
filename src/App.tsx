@@ -140,6 +140,7 @@ function App() {
             <Route element={<DashboardLayout role="employee" />}>
               <Route path="/employee/dashboard" element={<Employee_Dashboard />} />
               <Route path="/employee/normal_tasks" element={<EmployeeJiraTasks mode="normal" pageTitle="Normal Tasks" />} />
+              <Route path="/employee/interteam_tasks" element={<EmployeeJiraTasks mode="interteam" pageTitle="Inter-Team Tasks" />} />
               <Route path="/employee/task_requests" element={<TaskRequestsWorkspace />} />
               <Route path="/employee/recurring_tasks" element={<EmployeeJiraTasks mode="recurring" pageTitle="Recurring Tasks" />} />
               <Route path="/employee/team_tasks" element={<Team_Tasks_TL />} />
