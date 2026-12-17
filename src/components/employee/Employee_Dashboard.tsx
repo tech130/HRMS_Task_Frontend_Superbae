@@ -20,6 +20,21 @@ function authHeaders(): HeadersInit {
     }
 }
 
+async function fetchJson<T>(url: string): Promise<T> {
+    const response = await fetch(url, { headers: authHeaders() });
+    const body = await response.json().catch(() => null);
+
+    if (!response.ok) {
+        const detail = body && typeof body === "object" && "detail" in body
+            ? String(body.detail)
+            : `${response.status} ${response.statusText}`;
+        throw new Error(detail || "The server returned an error");
+    }
+
+    if (body === null) throw new Error("The server returned an invalid response");
+    return body as T;
+}
+
 type TaskStatus =
     | "not_started" | "in_progress" | "paused" | "submitted"
     | "rework_needed" | "resubmitted" | "completed" | "on_hold" | "cancelled" | "archived";
@@ -95,6 +110,15 @@ interface ActiveSession {
     session: { id: number; start_time: string };
 }
 
+interface ActiveSessionResponse {
+    active: boolean;
+    task: number | null;
+    task_name: string | null;
+    task_code?: string | null;
+    session: { id: number; start_time: string } | null;
+    active_pause: ActivePause | null;
+}
+
 interface ActivePause {
     id: number;
     task: number;
@@ -156,17 +180,30 @@ export default function Employee_Dashboard() {
     const fetchAll = useCallback((silent = false) => {
         if (!silent) setLoading(true);
         Promise.all([
-            fetch(`${BASE_URL}/api/tasks/reports/employee/`, { headers: { ...authHeaders() } }).then((r) => r.json()),
-            fetch(`${BASE_URL}/api/tasks/my_active_session/`, { headers: { ...authHeaders() } }).then((r) => r.json()),
+            fetchJson<ReportData>(`${BASE_URL}/api/tasks/reports/employee/`),
+            fetchJson<ActiveSessionResponse>(`${BASE_URL}/api/tasks/my_active_session/`),
         ])
             .then(([report, session]) => {
                 setData(report);
-                setActiveSession(session?.active ? session : null);
+                setActiveSession(
+                    session.active && session.task !== null && session.task_name && session.session
+                        ? {
+                            task: session.task,
+                            task_name: session.task_name,
+                            task_code: session.task_code ?? undefined,
+                            session: session.session,
+                        }
+                        : null,
+                );
                 setActivePause(session?.active_pause ?? null);
             })
             .catch((err) => {
                 console.error("Dashboard fetch failed:", err);
-                message.error("Failed to load your dashboard");
+                if (!silent) {
+                    message.error(err instanceof Error
+                        ? `Failed to load your dashboard: ${err.message}`
+                        : "Failed to load your dashboard");
+                }
             }).finally(() => { if (!silent) setLoading(false); });
     }, []);
 

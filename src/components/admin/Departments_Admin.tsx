@@ -487,7 +487,7 @@ export default function Departments_Admin({ teamLeadView = false }: { teamLeadVi
     const allDepartmentScope = selectedDepartmentIsMine ? "team" : "department_mine";
     const allDepartmentTaskTabs = selectedDepartmentIsMine
         ? taskTabs.filter((tab) => tab !== "approved_requests" && tab !== "rejected_requests")
-        : taskTabs;
+        : taskTabs.filter((tab) => tab !== "submitted");
     const allDepartmentTabContext = JSON.stringify([
         allDepartmentScope,
         allDepartmentTaskMode,

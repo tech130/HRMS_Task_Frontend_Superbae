@@ -884,11 +884,13 @@ export default function JiraProjectView({ project, department, mode, initialTab,
         try {
             const modeParam = interTeamView ? "&mode=interteam" : mode ? `&mode=${mode}` : "";
             const bucket = isDepartmentRequestView ? "all" : activeTab === "external" ? "external" : activeTab === "review" ? "review" : activeTab === "submitted" ? "submitted" : activeTab === "completed" ? "completed" : activeTab === "backlog" ? "backlog" : activeTab === "list" ? "active" : "all";
-            // Department TL workspaces must keep the complete set of tasks
-            // created by the current lead in memory. Apply list/backlog buckets
-            // client-side so an unassigned task is not dropped during a tab
-            // switch by a narrower server response.
-            const requestBucket = taskScope === "department_mine" ? "all" : bucket;
+            // Department TL workspaces keep the lead's created tasks and
+            // reportees' work in memory. Apply list/backlog buckets client-side
+            // so an unassigned task is not dropped during a tab switch. Review
+            // and completed use server-side assignee rows for safe decisions.
+            const requestBucket = taskScope === "department_mine" && !["review", "completed"].includes(bucket)
+                ? "all"
+                : bucket;
             const bucketParam = `&bucket=${requestBucket}`;
             const scopeParam = taskScope !== "mine" ? `&scope=${taskScope}` : "";
             const requestStatusParam = isDepartmentRequestView ? `&request_status=${departmentRequestStatus}` : "";
@@ -987,7 +989,7 @@ export default function JiraProjectView({ project, department, mode, initialTab,
     const fetchEmployees = async () => {
         try {
             const res = await fetch(
-                `${BASE_URL}/api/tasks/get_all_employees/?${isDepartmentRequestView && isAdminUser ? "" : taskScope === "department" || taskScope === "department_mine" || taskScope === "department_requests" ? `scope=department&department=${encodeURIComponent(department.name)}` : isTeamLead ? "scope=team" : taskScope === "team" ? "scope=team" : `department=${encodeURIComponent(department.name)}`}`,
+                `${BASE_URL}/api/tasks/get_all_employees/?${isDepartmentRequestView && isAdminUser ? "" : taskScope === "department" || taskScope === "department_mine" || taskScope === "department_requests" || taskScope === "team" ? `scope=department&department=${encodeURIComponent(department.name)}` : isTeamLead ? `scope=department&department=${encodeURIComponent(department.name)}` : `department=${encodeURIComponent(department.name)}`}`,
                 { headers: authHeaders() }
             );
             if (res.ok) {
@@ -2130,7 +2132,7 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                 }
                 .jira-table-row:hover { background: #f8fafc; }
                 .jira-table-cell {
-                    padding: 9px 12px;
+                    padding: 7px 5px;
                     font-size: 13.5px;
                     vertical-align: middle;
                 }
@@ -2488,7 +2490,7 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                         <ExportOutlined style={{ fontSize: 14 }} /> External Task
                     </button>
                 )}
-                {isAdminUser || taskScope === "team" ? (
+                {isAdminUser || taskScope === "team" || taskScope === "department_mine" ? (
                     <button
                         className={`jira-tab-btn ${activeTab === "review" ? "active" : ""}`}
                         onClick={() => setActiveTab("review")}
@@ -2568,7 +2570,7 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                     />
 
                     {/* Assignee chips are useful for admin and TL team views; personal task views are already scoped. */}
-                    {(isAdminUser || taskScope === "team") && <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    {(isAdminUser || taskScope === "team" || taskScope === "department_mine") && <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         {projectMembers.map((member) => {
                             const colors = getAvatarColor(member);
                             const initials = getInitials(member);
@@ -2795,8 +2797,9 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                         overflowX: "auto",
                         boxShadow: "0 1px 3px rgba(9, 30, 66, 0.08)",
                     }}
+                    className="jira-task-table-scroll"
                 >
-                    <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", minWidth: activeTab === "completed" ? 2500 : activeTab === "review" || activeTab === "submitted" ? 2050 : 1500 }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}>
                         <thead>
                             <tr
                                 style={{
@@ -2807,17 +2810,17 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                     fontWeight: 700,
                                 }}
                             >
-                                <th style={{ padding: "10px 12px", width: 110 }}>Task ID</th>
-                                <th style={{ padding: "10px 12px", width: 120, whiteSpace: "nowrap" }}>Sub Task<br />ID</th>
-                                <th style={{ padding: "10px 12px", minWidth: 280 }}>
+                                <th style={{ padding: "7px 4px", width: 70 }}>Task ID</th>
+                                <th style={{ padding: "7px 4px", width: 65, whiteSpace: "nowrap" }}>Sub Task<br />ID</th>
+                                <th style={{ padding: "7px 4px", width: 250, minWidth: 250, maxWidth: 250 }}>
                                     Task
                                 </th>
-                                <th style={{ padding: "10px 12px", width: 180 }}>Assignee</th>
-                                <th style={{ padding: "10px 12px", width: 140 }}>Status</th>
-                                <th style={{ padding: "10px 12px", width: 130 }}>Priority</th>
-                                <th style={{ padding: "10px 12px", width: 210, minWidth: 210 }}>Reporter</th>
-                                {activeTab !== "completed" && <th style={{ padding: "10px 12px", minWidth: 150 }}>Created By</th>}
-                                <th style={{ padding: "10px 12px", minWidth: 185 }}>
+                                <th style={{ padding: "7px 4px", width: 92 }}>Assignee</th>
+                                <th style={{ padding: "7px 4px", width: 70 }}>Status</th>
+                                <th style={{ padding: "7px 4px", width: 76 }}>Priority</th>
+                                <th style={{ padding: "7px 4px", width: 92, minWidth: 92 }}>Reporter</th>
+                                {activeTab !== "completed" && <th style={{ padding: "7px 4px", width: 62, minWidth: 62 }}>Created By</th>}
+                                <th style={{ padding: "7px 4px", width: 122, minWidth: 122 }}>
                                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                                         <span>Due Date &amp; Deadline</span>
                                         <button
@@ -2831,8 +2834,8 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                         </button>
                                     </div>
                                 </th>
-                                <th style={{ padding: "10px 12px", minWidth: 150 }}>
-                                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                <th style={{ padding: "7px 3px", width: 66, minWidth: 66 }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
                                         <span>Days To Go</span>
                                         <button
                                             type="button"
@@ -2845,34 +2848,34 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                         </button>
                                     </div>
                                 </th>
-                                <th style={{ padding: "10px 12px", width: 115 }}>Allotted Time</th>
-                                <th style={{ padding: "10px 12px", width: 110 }}>Time Taken</th>
+                                <th style={{ padding: "7px 4px", width: 60 }}>Allotted Time</th>
+                                <th style={{ padding: "7px 4px", width: 58 }}>Time Taken</th>
                                 {activeTab === "review" && <>
-                                    <th style={{ padding: "10px 12px", minWidth: 160 }}>Submitted On</th>
-                                    <th style={{ padding: "10px 12px", minWidth: 180 }}>Task Sheet Link</th>
-                                    <th style={{ padding: "10px 12px", minWidth: 220 }}>Employee Remarks</th>
-                                    <th style={{ padding: "10px 12px", minWidth: 180 }}>Submitted Proofs</th>
+                                    <th style={{ padding: "7px 4px", width: 88, minWidth: 88 }}>Submitted On</th>
+                                    <th style={{ padding: "7px 4px", width: 72, minWidth: 72 }}>Task Sheet Link</th>
+                                    <th style={{ padding: "7px 4px", width: 88, minWidth: 88 }}>Employee Remarks</th>
+                                    <th style={{ padding: "7px 4px", width: 72, minWidth: 72 }}>Submitted Proofs</th>
                                 </>}
                                 {activeTab === "submitted" && <>
-                                    <th style={{ padding: "10px 12px", minWidth: 160 }}>Submitted On</th>
-                                    <th style={{ padding: "10px 12px", minWidth: 180 }}>Task Sheet Link</th>
-                                    <th style={{ padding: "10px 12px", minWidth: 220 }}>Attachments</th>
-                                    <th style={{ padding: "10px 12px", minWidth: 240 }}>Employee Remarks</th>
+                                    <th style={{ padding: "7px 4px", width: 88, minWidth: 88 }}>Submitted On</th>
+                                    <th style={{ padding: "7px 4px", width: 72, minWidth: 72 }}>Task Sheet Link</th>
+                                    <th style={{ padding: "7px 4px", width: 68, minWidth: 68 }}>Attachments</th>
+                                    <th style={{ padding: "7px 4px", width: 88, minWidth: 88 }}>Employee Remarks</th>
                                 </>}
                                 {activeTab === "completed" && <>
-                                    <th style={{ padding: "10px 12px", minWidth: 160 }}>Quality</th>
-                                    <th style={{ padding: "10px 12px", width: 90 }}>Rating</th>
-                                    <th style={{ padding: "10px 12px", minWidth: 180 }}>Task Sheet Link</th>
-                                    <th style={{ padding: "10px 12px", minWidth: 180 }}>Attachments</th>
-                                    <th style={{ padding: "10px 12px", minWidth: 200 }}>Employee Remarks</th>
-                                    <th style={{ padding: "10px 12px", minWidth: 200 }}>Admin Remarks</th>
-                                    <th style={{ padding: "10px 12px", width: 100 }}>Rework Count</th>
-                                    <th style={{ padding: "10px 12px", minWidth: 150 }}>Approved By</th>
-                                    <th style={{ padding: "10px 12px", minWidth: 150 }}>Created By</th>
-                                    <th style={{ padding: "10px 12px", minWidth: 150 }}>Completed On</th>
+                                    <th style={{ padding: "7px 4px", width: 68, minWidth: 68 }}>Quality</th>
+                                    <th style={{ padding: "7px 4px", width: 58 }}>Rating</th>
+                                    <th style={{ padding: "7px 4px", width: 68, minWidth: 68 }}>Task Sheet Link</th>
+                                    <th style={{ padding: "7px 4px", width: 66, minWidth: 66 }}>Attachments</th>
+                                    <th style={{ padding: "7px 4px", width: 86, minWidth: 86 }}>Employee Remarks</th>
+                                    <th style={{ padding: "7px 4px", width: 86, minWidth: 86 }}>Admin Remarks</th>
+                                    <th style={{ padding: "7px 4px", width: 68 }}>Rework Count</th>
+                                    <th style={{ padding: "7px 4px", width: 78, minWidth: 78 }}>Approved By</th>
+                                    <th style={{ padding: "7px 4px", width: 62, minWidth: 62 }}>Created By</th>
+                                    <th style={{ padding: "7px 4px", width: 88, minWidth: 88 }}>Completed On</th>
                                 </>}
-                                <th style={{ padding: "10px 12px", width: isDepartmentRequestView ? 210 : 190 }}>{isDepartmentRequestView ? "Request Decision" : "Timer Actions"}</th>
-                                <th style={{ width: 44, padding: "10px 12px", textAlign: "center" }}>
+                                <th style={{ padding: "7px 5px", width: isDepartmentRequestView ? 130 : 100 }}>{isDepartmentRequestView ? "Request Decision" : "Timer Actions"}</th>
+                                <th style={{ width: 32, padding: "7px 4px", textAlign: "center" }}>
                                     <SettingOutlined style={{ color: "#8590a2" }} />
                                 </th>
                             </tr>
@@ -2972,7 +2975,7 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                             </td>}
 
                                             {/* TASK COLUMN (Task Name only) */}
-                                            {firstAssignmentRow && <td rowSpan={assignmentRowSpan} className="jira-table-cell" style={{ verticalAlign: "middle" }}>
+                                            {firstAssignmentRow && <td rowSpan={assignmentRowSpan} className="jira-table-cell" style={{ width: 250, minWidth: 250, maxWidth: 250, overflow: "hidden", verticalAlign: "middle" }}>
                                                 <div
                                                     className="jira-work-clickable"
                                                     onClick={isDepartmentRequestView ? undefined : () => openTaskDetailModal(task)}
@@ -2989,8 +2992,9 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                                             overflow: "hidden",
                                                             textOverflow: "ellipsis",
                                                             whiteSpace: "nowrap",
-                                                            maxWidth: 320,
+                                                            maxWidth: 190,
                                                         }}
+                                                        title={task.task_name || ""}
                                                     >
                                                         {task.task_name}
                                                     </span>
@@ -3212,7 +3216,7 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                             </td>
 
                                             {/* REPORTER COLUMN */}
-                                            <td className="jira-table-cell">
+                                            <td className="jira-table-cell" title={task.assigned_by_name || ""} style={{ width: 92, maxWidth: 92, overflow: "hidden" }}>
                                         {canEditTask(task) && reporters.length > 0 ? (
                                                     <Dropdown
                                                         menu={{
@@ -3279,7 +3283,7 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                                     </div>
                                                 )}
                                             </td>
-{activeTab !== "completed" && (<td className="jira-table-cell" style={{ whiteSpace: "nowrap", fontSize: 12, color: "#475569" }}>{task.created_by_name || "\u2014"}</td>)}
+{activeTab !== "completed" && (<td className="jira-table-cell" title={task.created_by_name || ""} style={{ width: 62, maxWidth: 62, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: "#475569" }}>{task.created_by_name || "\u2014"}</td>)}
 
                                             {/* DUE DATE COLUMN (Interactive DatePicker) */}
                                             <td className="jira-table-cell">
@@ -3290,7 +3294,7 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                                             value={task.due_date ? dayjs(task.due_date) : null}
                                                             onChange={(_date, dateString) => handleUpdateTaskField(task.id, { due_date: dateString || null })}
                                                             placeholder="Set due date"
-                                                            style={{ width: 150, borderRadius: 6, fontSize: 12 }}
+                                                            style={{ width: 118, borderRadius: 6, fontSize: 12 }}
                                                         />
                                                     ) : (
                                                         <span style={{ fontSize: 12, color: "#475569" }}>{task.due_date ? dayjs(task.due_date).format("DD MMM YYYY") : "—"}</span>
@@ -3333,12 +3337,12 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                                 <td className="jira-table-cell" style={{ whiteSpace: "nowrap", fontSize: 12, color: "#475569" }}>{task.submitted_date ? dayjs(task.submitted_date).format("DD MMM YYYY, HH:mm") : "—"}</td>
                                                 <td className="jira-table-cell">
                                                     {task.task_sheet_link ? (
-                                                        <a href={task.task_sheet_link} target="_blank" rel="noreferrer" style={{ color: "#0c66e4", fontSize: 12, whiteSpace: "nowrap" }}>
+                                                        <a href={task.task_sheet_link} target="_blank" rel="noreferrer" style={{ display: "block", maxWidth: 76, overflow: "hidden", textOverflow: "ellipsis", color: "#0c66e4", fontSize: 12, whiteSpace: "nowrap" }}>
                                                             Open submission link
                                                         </a>
                                                     ) : <span style={{ color: "#94a3b8", fontSize: 12 }}>—</span>}
                                                 </td>
-                                                <td className="jira-table-cell" style={{ maxWidth: 250, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12, color: "#475569" }}>
+                                                <td className="jira-table-cell" style={{ width: 88, maxWidth: 88, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12, color: "#475569" }}>
                                                     {task.employee_remarks || <span style={{ color: "#94a3b8" }}>—</span>}
                                                 </td>
                                                 <td className="jira-table-cell">
@@ -3363,7 +3367,7 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                                                     onClick={() => downloadAttachmentFile(attachment.file, attachment.name || "attachment", attachment.id, task.id)}
                                                                     style={{ padding: 0, height: "auto" }}
                                                                 />
-                                                                <span style={{ fontSize: 12, color: "#0c66e4" }}>{attachment.name || "Attachment"}</span>
+                                                                <span title={attachment.name || "Attachment"} style={{ maxWidth: 70, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: "#0c66e4" }}>{attachment.name || "Attachment"}</span>
                                                             </div>
                                                         ))}
                                                         {submissionAttachments.length === 0 && <span style={{ color: "#94a3b8", fontSize: 12 }}>No attachments</span>}
@@ -3375,7 +3379,7 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                                 <td className="jira-table-cell" style={{ whiteSpace: "nowrap", fontSize: 12, color: "#475569" }}>{task.submitted_date ? dayjs(task.submitted_date).format("DD MMM YYYY, HH:mm") : "—"}</td>
                                                 <td className="jira-table-cell">
                                                     {task.task_sheet_link ? (
-                                                        <a href={task.task_sheet_link} target="_blank" rel="noreferrer" style={{ color: "#0c66e4", fontSize: 12, whiteSpace: "nowrap" }}>
+                                                        <a href={task.task_sheet_link} target="_blank" rel="noreferrer" style={{ display: "block", maxWidth: 76, overflow: "hidden", textOverflow: "ellipsis", color: "#0c66e4", fontSize: 12, whiteSpace: "nowrap" }}>
                                                             Open submission link
                                                         </a>
                                                     ) : <span style={{ color: "#94a3b8", fontSize: 12 }}>—</span>}
@@ -3386,13 +3390,13 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                                             <div key={attachment.id} style={{ display: "flex", alignItems: "center", gap: 5 }}>
                                                                 <Button type="link" size="small" icon={<EyeOutlined />} title="Preview attachment" aria-label={`Preview ${attachment.name || "attachment"}`} onClick={() => previewAttachmentFile(attachment.id, task.id)} style={{ padding: 0, height: "auto" }} />
                                                                 <Button type="link" size="small" icon={<DownloadOutlined />} title="Download attachment" aria-label={`Download ${attachment.name || "attachment"}`} onClick={() => downloadAttachmentFile(attachment.file, attachment.name || "attachment", attachment.id, task.id)} style={{ padding: 0, height: "auto" }} />
-                                                                <span style={{ fontSize: 12, color: "#0c66e4" }}>{attachment.name || "Attachment"}</span>
+                                                                <span title={attachment.name || "Attachment"} style={{ maxWidth: 70, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: "#0c66e4" }}>{attachment.name || "Attachment"}</span>
                                                             </div>
                                                         ))}
                                                         {submissionAttachments.length === 0 && <span style={{ color: "#94a3b8", fontSize: 12 }}>No attachments</span>}
                                                     </div>
                                                 </td>
-                                                <td className="jira-table-cell" style={{ maxWidth: 260, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12, color: "#475569" }}>
+                                                <td className="jira-table-cell" style={{ width: 88, maxWidth: 88, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12, color: "#475569" }}>
                                                     {task.employee_remarks || <span style={{ color: "#94a3b8" }}>—</span>}
                                                 </td>
                                             </>}
@@ -3413,18 +3417,18 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                                             <div key={attachment.id} style={{ display: "flex", alignItems: "center", gap: 5 }}>
                                                                 <Button type="link" size="small" icon={<EyeOutlined />} title="Preview attachment" aria-label={`Preview ${attachment.name || "attachment"}`} onClick={() => previewAttachmentFile(attachment.id, task.id)} style={{ padding: 0, height: "auto" }} />
                                                                 <Button type="link" size="small" icon={<DownloadOutlined />} title="Download attachment" aria-label={`Download ${attachment.name || "attachment"}`} onClick={() => downloadAttachmentFile(attachment.file, attachment.name || "attachment", attachment.id, task.id)} style={{ padding: 0, height: "auto" }} />
-                                                                <span style={{ fontSize: 12, color: "#0c66e4" }}>{attachment.name || "Attachment"}</span>
+                                                                <span title={attachment.name || "Attachment"} style={{ maxWidth: 70, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: "#0c66e4" }}>{attachment.name || "Attachment"}</span>
                                                             </div>
                                                         ))}
                                                         {submissionAttachments.length === 0 && <span style={{ color: "#94a3b8", fontSize: 12 }}>—</span>}
                                                     </div>
                                                 </td>
-                                                <td className="jira-table-cell" style={{ maxWidth: 240, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12, color: "#475569" }}>{task.employee_remarks || <span style={{ color: "#94a3b8" }}>—</span>}</td>
-                                                <td className="jira-table-cell" style={{ maxWidth: 240, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12, color: "#475569" }}>{task.admin_remarks || <span style={{ color: "#94a3b8" }}>—</span>}</td>
+                                                <td className="jira-table-cell" style={{ width: 86, maxWidth: 86, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12, color: "#475569" }}>{task.employee_remarks || <span style={{ color: "#94a3b8" }}>—</span>}</td>
+                                                <td className="jira-table-cell" style={{ width: 86, maxWidth: 86, whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 12, color: "#475569" }}>{task.admin_remarks || <span style={{ color: "#94a3b8" }}>—</span>}</td>
                                                 <td className="jira-table-cell" style={{ textAlign: "center" }}>{task.rework_count ?? 0}</td>
-                                                <td className="jira-table-cell" style={{ whiteSpace: "nowrap", fontSize: 12, color: "#475569" }}>{task.approved_by_name || "—"}</td>
-                                                <td className="jira-table-cell" style={{ whiteSpace: "nowrap", fontSize: 12, color: "#475569" }}>{task.created_by_name || "\u2014"}</td>
-                                                <td className="jira-table-cell" style={{ whiteSpace: "nowrap", fontSize: 12, color: "#475569" }}>{task.reviewed_date ? dayjs(task.reviewed_date).format("DD MMM YYYY, HH:mm") : "—"}</td>
+                                                <td className="jira-table-cell" title={task.approved_by_name || ""} style={{ width: 78, maxWidth: 78, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: "#475569" }}>{task.approved_by_name || "—"}</td>
+                                                <td className="jira-table-cell" title={task.created_by_name || ""} style={{ width: 62, maxWidth: 62, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: "#475569" }}>{task.created_by_name || "\u2014"}</td>
+                                                <td className="jira-table-cell" style={{ width: 88, maxWidth: 88, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: "#475569" }}>{task.reviewed_date ? dayjs(task.reviewed_date).format("DD MMM YYYY, HH:mm") : "—"}</td>
                                             </>}
 
                                             {/* TIMER ACTIONS COLUMN (Start, Pause, Resume, Submit) */}
@@ -3462,7 +3466,7 @@ export default function JiraProjectView({ project, department, mode, initialTab,
                                                         </> : <Tag color="red" style={{ margin: 0 }}>Rejected</Tag>
                                                     ) : task.department_request_status === "pending" ? (
                                                         <Tag color="gold" style={{ margin: 0 }}>Awaiting approval</Tag>
-                                                    ) : (isAdminUser && activeTab === "review") || (taskScope === "team" && ["submitted", "resubmitted"].includes(task.task_status)) ? (
+                                                    ) : (isAdminUser && activeTab === "review") || ((taskScope === "team" || taskScope === "department_mine") && activeTab === "review" && ["submitted", "resubmitted"].includes(task.task_status)) ? (
                                                         <>
                                                             <Button
                                                                 size="small"
